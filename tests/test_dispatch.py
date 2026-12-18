@@ -208,6 +208,46 @@ def test_parse_command_requires_all_context_fields(base_context: dict[str, float
         parse_command(build_message("press_key", params={"key": "tab"}, context=context))
 
 
+def test_parse_command_accepts_measured_viewport_origin(base_context: dict[str, float]) -> None:
+    context = {**base_context, "viewportScreenX": 156, "viewportScreenY": 187.5}
+
+    command = parse_command(build_message("press_key", params={"key": "tab"}, context=context))
+
+    assert command.context is not None
+    assert (command.context.viewport_screen_x, command.context.viewport_screen_y) == (156.0, 187.5)
+
+
+@pytest.mark.parametrize(
+    ("context_updates", "message"),
+    [
+        ({"viewportScreenX": 156.0}, "must be provided together"),
+        ({"viewportScreenY": 187.0}, "must be provided together"),
+        ({"viewportScreenX": "156", "viewportScreenY": 187.0}, "Field 'viewportScreenX' must be a number"),
+        ({"viewportScreenX": 156.0, "viewportScreenY": None}, "Field 'viewportScreenY' must be a number"),
+        ({"viewportScreenX": 156.0, "viewportScreenY": float("inf")}, "Field 'viewportScreenY' must be finite"),
+    ],
+)
+def test_parse_command_rejects_invalid_viewport_origin(
+    base_context: dict[str, float],
+    context_updates: dict[str, Any],
+    message: str,
+) -> None:
+    with pytest.raises(ValidationError, match=message):
+        parse_command(build_message("press_key", params={"key": "tab"}, context={**base_context, **context_updates}))
+
+
+def test_parse_command_without_context_targets_absolute_screen_pixels() -> None:
+    command = parse_command({"id": "abs-1", "command": "mouse_click", "params": {"x": 10.0, "y": 20.0}})
+
+    assert isinstance(command, MouseClickCommand)
+    assert command.context is None
+
+
+def test_parse_command_rejects_null_context() -> None:
+    with pytest.raises(ValidationError, match="Field 'context' must be an object"):
+        parse_command({"id": "abs-1", "command": "pause", "params": {"duration_ms": 1}, "context": None})
+
+
 @pytest.mark.parametrize(
     ("raw_message", "expected_type", "expected_fields"),
     [
@@ -483,6 +523,25 @@ def test_dispatch_rejects_coordinates_outside_virtual_desktop_bounds() -> None:
     assert response.status == "error"
     assert "fall outside the virtual desktop bounds" in (response.error or "")
     assert mouse_backend.moves == []
+
+
+def test_dispatch_without_context_uses_absolute_screen_pixels() -> None:
+    mouse_backend = RecordingMouseBackend()
+    dispatcher = CommandDispatcher(
+        mouse_backend=mouse_backend,
+        keyboard_backend=RecordingKeyboardBackend(),
+        platform=FakePlatform(bounds=VirtualDesktopBounds(left=0.0, top=0.0, right=200.0, bottom=200.0)),
+        rng=SeededRandom(123),
+        sleep=lambda _seconds: None,
+    )
+
+    ok = dispatcher.handle_message({"id": "abs-1", "command": "mouse_move", "params": {"x": 150.0, "y": 60.0}})
+    outside = dispatcher.handle_message({"id": "abs-2", "command": "mouse_move", "params": {"x": 250.0, "y": 60.0}})
+
+    assert ok.status == "ok"
+    assert mouse_backend.moves == [("abs-1", ScreenPoint(150.0, 60.0))]
+    assert outside.status == "error"
+    assert "fall outside the virtual desktop bounds" in (outside.error or "")
 
 
 def test_dispatch_rejects_coordinates_outside_virtual_desktop_bounds_on_macos(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -158,10 +158,20 @@ class SystemPlatformAdapter:
         return None
 
 
-def translate_viewport_to_physical_screen(context: BrowserContext, viewport_x: float, viewport_y: float) -> ScreenPoint:
-    viewport_origin_x = context.screen_x + context.browser_chrome_width / 2.0
-    viewport_origin_y = context.screen_y + context.browser_chrome_height
-    # Browser geometry collected from JavaScript is reported in browser/CSS units.
+def translate_viewport_to_physical_screen(context: BrowserContext | None, viewport_x: float, viewport_y: float) -> ScreenPoint:
+    if context is None:
+        # Without browser context the coordinates are already absolute physical screen pixels.
+        return ScreenPoint(x=viewport_x, y=viewport_y)
+    if context.viewport_screen_x is not None and context.viewport_screen_y is not None:
+        # Measured viewport origin: screen DIPs divided by page zoom, i.e. CSS px of the page.
+        # devicePixelRatio = device scale factor * page zoom, so this is exact at any zoom.
+        viewport_origin_x = context.viewport_screen_x
+        viewport_origin_y = context.viewport_screen_y
+    else:
+        # Heuristic for clients that cannot measure the origin: side chrome split evenly,
+        # all remaining height on top. Exact only at 100% page zoom with symmetric side chrome.
+        viewport_origin_x = context.screen_x + context.browser_chrome_width / 2.0
+        viewport_origin_y = context.screen_y + context.browser_chrome_height
     # Convert the full viewport origin plus target point into physical pixels as one step
     # so HiDPI scaling does not leave a constant offset based on the window position.
     return ScreenPoint(
@@ -170,14 +180,19 @@ def translate_viewport_to_physical_screen(context: BrowserContext, viewport_x: f
     )
 
 
-def adapt_point_for_pyautogui(point: ScreenPoint, context: BrowserContext, platform_name: str) -> ScreenPoint:
-    if platform_name == "macos" and context.device_pixel_ratio > 0:
+def css_pixels_per_scroll_tick(platform_name: str) -> float:
+    # Chrome on Linux scrolls 120 CSS px per wheel tick (measured); 100 elsewhere.
+    return 120.0 if platform_name == "linux" else 100.0
+
+
+def adapt_point_for_pyautogui(point: ScreenPoint, context: BrowserContext | None, platform_name: str) -> ScreenPoint:
+    if platform_name == "macos" and context is not None and context.device_pixel_ratio > 0:
         return ScreenPoint(x=point.x / context.device_pixel_ratio, y=point.y / context.device_pixel_ratio)
     return point
 
 
-def restore_point_from_pyautogui(point: ScreenPoint, context: BrowserContext, platform_name: str) -> ScreenPoint:
-    if platform_name == "macos" and context.device_pixel_ratio > 0:
+def restore_point_from_pyautogui(point: ScreenPoint, context: BrowserContext | None, platform_name: str) -> ScreenPoint:
+    if platform_name == "macos" and context is not None and context.device_pixel_ratio > 0:
         return ScreenPoint(x=point.x * context.device_pixel_ratio, y=point.y * context.device_pixel_ratio)
     return point
 

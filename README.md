@@ -157,6 +157,27 @@ Example request:
 }
 ```
 
+### Coordinates and `context`
+
+`context` is optional:
+
+- **With `context`**, pointer `x`/`y` are viewport-relative CSS pixels and are translated to physical screen pixels as
+  `physical = (origin + viewport) * devicePixelRatio`, per axis. All fields shown above are required finite numbers.
+  - If the optional pair `viewportScreenX`/`viewportScreenY` is present (both or neither), it is the origin. It is the
+    viewport top-left in screen coordinates (DIPs, the units of `window.screenX`) divided by the page zoom, i.e. in
+    CSS px of the page. Because `devicePixelRatio` is the device scale factor times the page zoom, the translation is
+    exact at any zoom level. Measure it from a trusted pointer event:
+    `viewportScreenX = event.screenX / zoom - event.clientX` (same for Y), where `zoom = Δevent.screenX / Δevent.clientX`
+    between two events under unchanged window geometry; at 100% zoom this is simply `event.screenX - event.clientX`.
+  - Otherwise the host falls back to a heuristic origin: `screenX + (outerWidth - innerWidth) / 2` and
+    `screenY + (outerHeight - innerHeight)`. It is only exact at 100% zoom with symmetric side chrome.
+- **Without `context`** (for non-browser targets), pointer `x`/`y` are absolute physical screen pixels and are used
+  as-is (on macOS they are passed to pyautogui unchanged, i.e. as points).
+
+Translated points are always bounds-checked against the virtual desktop before any input is issued.
+
+`scroll` deltas are CSS pixels converted to wheel ticks: 120 CSS px per tick on Linux (Chrome's step there), 100 elsewhere.
+
 Example response:
 
 ```json
@@ -375,7 +396,7 @@ Dispatch passes a `BackendExecutionContext` containing:
 - `rng` — deterministic random source
 - `sleep` — injectable sleep function for tests
 
-Mouse backends receive translated **physical screen coordinates**. Browser geometry values collected from JavaScript (`screenX`, `screenY`, `outerWidth`, `innerWidth`, and viewport-relative target coordinates) are treated as browser/CSS units first; the host converts the entire browser offset plus target point into physical pixels before issuing OS input. If a backend needs a platform-specific coordinate adaptation step (for example pyautogui on macOS Retina), it should call helpers in `python_input_control.platform` before issuing OS calls.
+Mouse backends receive translated **physical screen coordinates** (see [Coordinates and `context`](#coordinates-and-context)); the host converts the entire viewport origin plus target point into physical pixels in one step before issuing OS input. If a backend needs a platform-specific coordinate adaptation step (for example pyautogui on macOS Retina), it should call helpers in `python_input_control.platform` before issuing OS calls.
 
 ## Development notes
 

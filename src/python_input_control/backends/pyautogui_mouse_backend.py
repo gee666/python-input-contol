@@ -13,7 +13,7 @@ from ..mouse_motion import (
     default_post_action_pause_s,
     distance_between_points,
 )
-from ..platform import adapt_point_for_pyautogui, restore_point_from_pyautogui
+from ..platform import adapt_point_for_pyautogui, css_pixels_per_scroll_tick, restore_point_from_pyautogui
 from ..timing import estimate_mouse_duration_ms
 from . import BackendExecutionContext
 from .mouse_backend import MouseBackend
@@ -96,7 +96,13 @@ class PyAutoGuiMouseBackend(MouseBackend):
 
     def scroll(self, command: ScrollCommand, target: ScreenPoint, context: BackendExecutionContext) -> None:
         self._move_cursor(command.context, target, None, context)
-        steps = build_scroll_steps(command.delta_x, command.delta_y, context.rng, duration_ms=command.duration_ms)
+        steps = build_scroll_steps(
+            command.delta_x,
+            command.delta_y,
+            context.rng,
+            duration_ms=command.duration_ms,
+            css_pixels_per_tick=css_pixels_per_scroll_tick(context.platform.platform_name()),
+        )
         for index, step in enumerate(steps):
             if step.vertical_ticks:
                 self.controller.scroll(step.vertical_ticks)
@@ -108,7 +114,7 @@ class PyAutoGuiMouseBackend(MouseBackend):
 
     def _move_cursor(
         self,
-        browser_context: BrowserContext,
+        browser_context: BrowserContext | None,
         target: ScreenPoint,
         requested_duration_ms: int | None,
         context: BackendExecutionContext,
@@ -136,7 +142,7 @@ class PyAutoGuiMouseBackend(MouseBackend):
             if sleep_interval_s > 0:
                 _sleep(context, sleep_interval_s)
 
-    def _adapt_path_for_backend(self, path: list[ScreenPoint], browser_context: BrowserContext, platform_name: str) -> list[ScreenPoint]:
+    def _adapt_path_for_backend(self, path: list[ScreenPoint], browser_context: BrowserContext | None, platform_name: str) -> list[ScreenPoint]:
         backend_path: list[ScreenPoint] = []
         for point in path:
             adapted = adapt_point_for_pyautogui(point, browser_context, platform_name)

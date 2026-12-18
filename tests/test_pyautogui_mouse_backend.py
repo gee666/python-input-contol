@@ -169,15 +169,16 @@ def test_scroll_sends_vertical_and_horizontal_tick_totals() -> None:
         context=_browser_context(),
         x=0.0,
         y=0.0,
-        delta_x=300.0,
-        delta_y=800.0,
+        delta_x=240.0,
+        delta_y=720.0,
         duration_ms=600,
     )
 
     backend.scroll(command, ScreenPoint(20.0, 20.0), runtime)
 
-    assert sum(controller.vertical_scrolls) == -8
-    assert sum(controller.horizontal_scrolls) == 3
+    # Chrome on Linux scrolls 120 CSS px per wheel tick.
+    assert sum(controller.vertical_scrolls) == -6
+    assert sum(controller.horizontal_scrolls) == 2
     assert math.isclose(sum(sleeps), 0.6, rel_tol=1e-9, abs_tol=1e-9)
 
 
@@ -186,7 +187,7 @@ def test_scroll_respects_explicit_zero_duration() -> None:
     sleeps: list[float] = []
     backend = PyAutoGuiMouseBackend(controller=controller, add_post_action_pause=False)
     runtime = BackendExecutionContext(
-        platform=FakePlatform(),
+        platform=FakePlatform(name="windows"),
         rng=SeededRandom(321),
         sleep=sleeps.append,
     )
@@ -205,3 +206,18 @@ def test_scroll_respects_explicit_zero_duration() -> None:
     assert sum(controller.vertical_scrolls) == -8
     assert sum(controller.horizontal_scrolls) == 3
     assert all(sleep == 0.0 for sleep in sleeps)
+
+
+def test_move_without_browser_context_uses_absolute_points_on_macos() -> None:
+    controller = FakeMouseController(current_position=ScreenPoint(10.0, 20.0))
+    backend = PyAutoGuiMouseBackend(controller=controller, add_post_action_pause=False)
+    runtime = BackendExecutionContext(
+        platform=FakePlatform(name="macos", bounds=VirtualDesktopBounds(0.0, 0.0, 2000.0, 2000.0)),
+        rng=SeededRandom(123),
+        sleep=lambda _: None,
+    )
+    command = MouseMoveCommand(id="move-abs", context=None, x=300.0, y=400.0, duration_ms=0)
+
+    backend.move(command, ScreenPoint(300.0, 400.0), runtime)
+
+    assert controller.moves[-1] == ScreenPoint(300.0, 400.0)

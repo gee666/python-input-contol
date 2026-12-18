@@ -39,6 +39,8 @@ class BrowserContext:
     device_pixel_ratio: float
     scroll_x: float
     scroll_y: float
+    viewport_screen_x: float | None = None
+    viewport_screen_y: float | None = None
 
     @property
     def browser_chrome_height(self) -> float:
@@ -58,7 +60,7 @@ class ScreenPoint:
 @dataclass(frozen=True)
 class BaseCommand:
     id: str
-    context: BrowserContext
+    context: BrowserContext | None
 
 
 @dataclass(frozen=True)

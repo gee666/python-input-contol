@@ -153,7 +153,7 @@ class CommandDispatcher:
 def parse_command(raw_message: Mapping[str, Any]) -> Command:
     command_id = _validate_command_id(raw_message.get("id"))
     command_name = _validate_command_name(raw_message.get("command"), command_id)
-    context = _parse_browser_context(raw_message.get("context"), command_id)
+    context = _parse_browser_context(raw_message["context"], command_id) if "context" in raw_message else None
     params = _parse_params(raw_message.get("params"), command_id)
     return _build_command(command_name, command_id, context, params, allow_sequence=True)
 
@@ -161,7 +161,7 @@ def parse_command(raw_message: Mapping[str, Any]) -> Command:
 def _build_command(
     command_name: str,
     command_id: str,
-    context: BrowserContext,
+    context: BrowserContext | None,
     params: Mapping[str, Any],
     *,
     allow_sequence: bool,
@@ -241,7 +241,7 @@ def _build_command(
     raise UnknownCommandError(f"Unknown command: {command_name}", command_id)
 
 
-def _parse_sequence_steps(params: Mapping[str, Any], command_id: str, context: BrowserContext) -> tuple[SequenceStepCommand, ...]:
+def _parse_sequence_steps(params: Mapping[str, Any], command_id: str, context: BrowserContext | None) -> tuple[SequenceStepCommand, ...]:
     if "steps" not in params:
         raise ValidationError("Missing required field 'steps'", command_id)
     steps = params["steps"]
@@ -311,7 +311,11 @@ def _parse_browser_context(value: Any, command_id: str) -> BrowserContext:
         device_pixel_ratio=_require_number(context, "devicePixelRatio", command_id),
         scroll_x=_require_number(context, "scrollX", command_id),
         scroll_y=_require_number(context, "scrollY", command_id),
+        viewport_screen_x=_optional_number(context, "viewportScreenX", command_id),
+        viewport_screen_y=_optional_number(context, "viewportScreenY", command_id),
     )
+    if (browser_context.viewport_screen_x is None) != (browser_context.viewport_screen_y is None):
+        raise ValidationError("Fields 'context.viewportScreenX' and 'context.viewportScreenY' must be provided together", command_id)
     if browser_context.device_pixel_ratio <= 0:
         raise ValidationError("Field 'context.devicePixelRatio' must be greater than zero", command_id)
     if browser_context.outer_height < 0 or browser_context.inner_height < 0:
@@ -347,6 +351,12 @@ def _require_number(mapping: Mapping[str, Any], field_name: str, command_id: str
     if not math.isfinite(value):
         raise ValidationError(f"Field '{field_name}' must be finite", command_id)
     return value
+
+
+def _optional_number(mapping: Mapping[str, Any], field_name: str, command_id: str) -> float | None:
+    if field_name not in mapping:
+        return None
+    return _require_number(mapping, field_name, command_id)
 
 
 def _optional_positive_int(mapping: Mapping[str, Any], field_name: str, command_id: str) -> int | None:
